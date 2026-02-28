@@ -1,0 +1,60 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  title       String
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  versions    Version[]
+}
+
+model Version {
+  id        String   @id @default(uuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id])
+  parentId  String?
+  parent    Version? @relation("VersionHistory", fields: [parentId], references: [id])
+  children  Version[] @relation("VersionHistory")
+  prompt    String
+  negativePrompt String?
+  config    Json     // 存储 JSON 配置
+  note      String?
+  createdAt DateTime @default(now())
+  images    Image[]
+}
+
+model Image {
+  id        String   @id @default(uuid())
+  versionId String
+  version   Version  @relation(fields: [versionId], references: [id])
+  url       String
+  width     Int?
+  height    Int?
+  sizeKB    Float?   // File size in KB
+  createdAt DateTime @default(now())
+}
+
+model AIConfig {
+  id        String  @id @default(uuid())
+  provider  String
+  baseUrl   String
+  apiKey    String
+  models    Json    // 存储 JSON 模型列表
+  isDefault Boolean @default(false)
+}
+
+model SystemSetting {
+  key   String @id
+  value String
+}
