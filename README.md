@@ -2,7 +2,7 @@
 
 Promptree 是一个基于 Next.js 开发的 AI 绘画 Prompt 可视化管理与版本控制工具。它通过树状结构清晰地展示 Prompt 的演变历史，帮助创作者高效管理、迭代和优化 Prompt，同时提供一站式的 AI 图片生成与管理功能。
 
-![Screenshot Placeholder](public/logo_icon.png)
+![Screenshot Placeholder](https://img.860114.xyz/promptree_1000.png)
 
 ## ✨ 核心特性
 
