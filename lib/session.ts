@@ -31,7 +31,7 @@ export async function verifySession(token: string) {
   try {
     const { payload } = await jwtVerify(token, SECRET_KEY);
     return payload;
-  } catch (error) {
+  } catch {
     return null;
   }
 }

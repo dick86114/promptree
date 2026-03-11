@@ -11,19 +11,39 @@ export async function GET(
   try {
     const { id: versionId } = await params;
     
-    // Fetch images belonging to this version
+    // Fetch images belonging to this version with version metadata
     const images = await prisma.image.findMany({
       where: {
         versionId: versionId
       },
       orderBy: {
         createdAt: 'desc'
+      },
+      include: {
+        version: {
+          select: {
+            config: true
+          }
+        }
       }
     });
 
-    // Enhance images with file size if sizeKB is missing
+    // Enhance images with file size if sizeKB is missing and flatten metadata
     const enhancedImages = await Promise.all(images.map(async (img) => {
-        if (img.sizeKB) return img;
+        const enhancedImg: Record<string, unknown> = { ...img };
+        
+        // Parse config to extract provider/model
+        if (img.version?.config) {
+            const config = img.version.config as unknown;
+            const configObj = (config && typeof config === 'object') ? (config as Record<string, unknown>) : {};
+            enhancedImg.version = {
+                modelProvider: typeof configObj.provider === 'string' ? configObj.provider : 'unknown',
+                modelName: typeof configObj.model === 'string' ? configObj.model : 'unknown',
+                config: config
+            };
+        }
+
+        if (img.sizeKB) return enhancedImg;
         
         // Try to read file size from disk if url is local
         if (img.url.startsWith('/uploads/')) {
@@ -35,13 +55,13 @@ export async function GET(
                 // Update DB for future performance
                 await prisma.image.update({ where: { id: img.id }, data: { sizeKB } });
                 
-                return { ...img, sizeKB };
-            } catch (e) {
-                // File not found or error
-                return img;
+                enhancedImg.sizeKB = sizeKB;
+                return enhancedImg;
+            } catch {
+                return enhancedImg;
             }
         }
-        return img;
+        return enhancedImg;
     }));
 
     return NextResponse.json(enhancedImages);

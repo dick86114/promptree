@@ -1,12 +1,13 @@
-const assert = require("node:assert/strict")
-const { getGenerateValidationError } = require("../lib/generate-validation")
+import assert from "node:assert/strict"
+import { getGenerateValidationError } from "../lib/generate-validation"
 
 function run(name: string, fn: () => void) {
   try {
     fn()
     process.stdout.write(`PASS ${name}\n`)
-  } catch (e: any) {
-    process.stderr.write(`FAIL ${name}: ${e?.message || e}\n`)
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : String(e)
+    process.stderr.write(`FAIL ${name}: ${message}\n`)
     process.exitCode = 1
   }
 }

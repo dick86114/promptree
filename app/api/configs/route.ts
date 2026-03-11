@@ -1,15 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-
-function normalizeProvider(provider: string) {
-  const p = (provider || '').trim();
-  const lower = p.toLowerCase();
-  if (p.includes('自定义') || lower === 'custom' || lower.includes('custom')) return 'custom';
-  if (lower === 'openai' || lower.includes('openai')) return 'openai';
-  if (lower === 'anthropic' || lower.includes('anthropic') || lower.includes('claude')) return 'anthropic';
-  if (lower === 'gemini' || lower.includes('gemini')) return 'gemini';
-  return lower || 'custom';
-}
+import { verifySession } from '@/lib/session';
+import { cookies } from 'next/headers';
 
 export async function GET() {
   try {
@@ -20,14 +12,7 @@ export async function GET() {
         { id: 'asc' },
       ],
     });
-    const byProvider = new Map<string, (typeof configs)[number]>();
-    for (const config of configs) {
-      const key = normalizeProvider(config.provider);
-      if (!byProvider.has(key)) {
-        byProvider.set(key, { ...config, provider: key });
-      }
-    }
-    return NextResponse.json(Array.from(byProvider.values()));
+    return NextResponse.json(configs);
   } catch (error) {
     console.error('Failed to fetch configs:', error);
     return NextResponse.json(
@@ -38,10 +23,15 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const cookieStore = await cookies();
+  const session = cookieStore.get('session')?.value;
+  if (!session || !(await verifySession(session))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     const body = await request.json();
-    const { provider: rawProvider, baseUrl, apiKey, models, isDefault } = body;
-    const provider = normalizeProvider(rawProvider);
+    const { name, provider, baseUrl, apiKey, models, isDefault } = body;
 
     if (!provider || !baseUrl || !apiKey) {
       return NextResponse.json(
@@ -50,48 +40,97 @@ export async function POST(request: Request) {
       );
     }
 
+    // Validate URL
+    try {
+        new URL(baseUrl);
+    } catch {
+        return NextResponse.json(
+            { error: 'Invalid Base URL' },
+            { status: 400 }
+        );
+    }
+
     // If isDefault is true, we need to unset other defaults
-    const result = await prisma.$transaction(async (tx) => {
-      if (isDefault) {
-        await tx.aIConfig.updateMany({
+    if (isDefault) {
+        await prisma.aIConfig.updateMany({
           where: { isDefault: true },
           data: { isDefault: false },
         });
-      }
+    }
 
-      const existing = await tx.aIConfig.findFirst({
-        where: { provider },
-        orderBy: { id: 'asc' },
-      });
-
-      const config = existing
-        ? await tx.aIConfig.update({
-            where: { id: existing.id },
-            data: {
-              provider,
-              baseUrl,
-              apiKey,
-              models: models || [],
-              isDefault: isDefault || false,
-            },
-          })
-        : await tx.aIConfig.create({
-            data: {
-              provider,
-              baseUrl,
-              apiKey,
-              models: models || [],
-              isDefault: isDefault || false,
-            },
-          });
-      return config;
+    const config = await prisma.aIConfig.create({
+        data: {
+          name, // Optional name for custom providers
+          provider,
+          baseUrl,
+          apiKey,
+          models: models || [],
+          isDefault: isDefault || false,
+        },
     });
 
-    return NextResponse.json(result, { status: 201 });
+    return NextResponse.json(config, { status: 201 });
   } catch (error) {
     console.error('Failed to create config:', error);
     return NextResponse.json(
       { error: 'Failed to create config' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(request: Request) {
+  const cookieStore = await cookies();
+  const session = cookieStore.get('session')?.value;
+  if (!session || !(await verifySession(session))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json();
+    const { id, name, provider, baseUrl, apiKey, models, isDefault } = body;
+
+    if (!id || !provider || !baseUrl || !apiKey) {
+      return NextResponse.json(
+        { error: 'Missing required fields' },
+        { status: 400 }
+      );
+    }
+
+    // Validate URL
+    try {
+        new URL(baseUrl);
+    } catch {
+        return NextResponse.json(
+            { error: 'Invalid Base URL' },
+            { status: 400 }
+        );
+    }
+
+    if (isDefault) {
+        await prisma.aIConfig.updateMany({
+          where: { isDefault: true },
+          data: { isDefault: false },
+        });
+    }
+
+    const config = await prisma.aIConfig.update({
+        where: { id },
+        data: {
+          name, // Allow updating name
+          provider,
+          baseUrl,
+          apiKey,
+          models: models || [],
+          isDefault: isDefault || false,
+        },
+    });
+
+    return NextResponse.json(config);
+  } catch (error) {
+    console.error('Failed to update config:', error);
+    return NextResponse.json(
+      { error: 'Failed to update config' },
       { status: 500 }
     );
   }

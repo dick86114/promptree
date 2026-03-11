@@ -10,7 +10,12 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.pathname.startsWith('/_next') ||
     request.nextUrl.pathname.startsWith('/favicon.ico') ||
     request.nextUrl.pathname.startsWith('/uploads') || 
-    request.nextUrl.pathname.match(/\.(png|jpg|jpeg|svg|gif|webp)$/)
+    request.nextUrl.pathname.match(/\.(png|jpg|jpeg|svg|gif|webp)$/) ||
+    request.nextUrl.pathname === '/' || // Allow home page
+    request.nextUrl.pathname.startsWith('/projects/') || // Allow project details
+    request.nextUrl.pathname.startsWith('/api/projects') || // Allow project APIs (method check in route)
+    request.nextUrl.pathname.startsWith('/api/configs') || // Allow config APIs
+    request.nextUrl.pathname.startsWith('/api/versions') // Allow version APIs (e.g. images list)
   ) {
     return NextResponse.next();
   }

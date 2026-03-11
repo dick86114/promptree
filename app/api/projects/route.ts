@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { Prisma } from '@prisma/client';
+import { verifySession } from '@/lib/session';
+import { cookies } from 'next/headers';
 
 export async function GET(request: Request) {
   try {
@@ -11,14 +14,14 @@ export async function GET(request: Request) {
 
     const skip = (page - 1) * limit;
 
-    let orderBy: any = { updatedAt: 'desc' };
+    let orderBy: Prisma.ProjectOrderByWithRelationInput = { updatedAt: 'desc' };
     if (sort === 'createdAt-desc') orderBy = { createdAt: 'desc' };
     if (sort === 'createdAt-asc') orderBy = { createdAt: 'asc' };
     if (sort === 'title-asc') orderBy = { title: 'asc' };
     if (sort === 'title-desc') orderBy = { title: 'desc' };
     if (sort === 'updatedAt-asc') orderBy = { updatedAt: 'asc' };
 
-    const where: any = {};
+    const where: Prisma.ProjectWhereInput = {};
     if (search) {
       where.OR = [
         { title: { contains: search } },
@@ -64,7 +67,8 @@ export async function GET(request: Request) {
       const coverImage = latestVersionWithImage?.images[0]?.url || null;
 
       // Remove versions from response to keep it light, unless needed
-      const { versions, ...rest } = project;
+      const { versions: _versions, ...rest } = project;
+      void _versions;
       
       return {
         ...rest,
@@ -97,6 +101,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const cookieStore = await cookies();
+  const session = cookieStore.get('session')?.value;
+  if (!session || !(await verifySession(session))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     const body = await request.json();
     const { title, description } = body;

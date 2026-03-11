@@ -6,16 +6,16 @@ PID_FILE="server.pid"
 if [ -f "$PID_FILE" ]; then
     PID=$(cat "$PID_FILE")
     echo "Stopping service with PID $PID..."
-    kill $PID 2>/dev/null
-    rm "$PID_FILE"
-    echo "Service stopped."
-else
-    echo "PID file not found. Checking port $PORT..."
-    # Fallback to kill by port
-    fuser -k $PORT/tcp > /dev/null 2>&1
-    if [ $? -eq 0 ]; then
-        echo "Service on port $PORT stopped."
-    else
-        echo "No service running on port $PORT."
-    fi
+    kill $PID 2>/dev/null || true
+    rm -f "$PID_FILE"
 fi
+
+echo "Ensuring port $PORT is free..."
+fuser -k $PORT/tcp > /dev/null 2>&1 || true
+
+if ss -ltnp 2>/dev/null | grep -q ":$PORT"; then
+    echo "Failed to stop service on port $PORT."
+    exit 1
+fi
+
+echo "Service stopped."

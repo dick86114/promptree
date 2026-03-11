@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { Prisma } from '@prisma/client';
 
 function normalizeProvider(provider: string) {
   const p = (provider || '').trim();
@@ -47,10 +48,9 @@ export async function PATCH(
     });
 
     return NextResponse.json(result);
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Failed to update config:', error);
-    // @ts-ignore
-    if (error.code === 'P2025') {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
         return NextResponse.json(
           { error: 'Config not found' },
           { status: 404 }
@@ -74,10 +74,9 @@ export async function DELETE(
     });
 
     return NextResponse.json({ success: true });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Failed to delete config:', error);
-    // @ts-ignore
-    if (error.code === 'P2025') {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
         return NextResponse.json(
           { error: 'Config not found' },
           { status: 404 }

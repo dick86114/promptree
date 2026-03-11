@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { verifySession } from '@/lib/session';
+import { cookies } from 'next/headers';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(
   request: Request,
@@ -11,7 +15,7 @@ export async function GET(
     // Check if project exists first might be good practice, but not strictly required if we just return empty list
     const versions = await prisma.version.findMany({
       where: { projectId },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { updatedAt: 'desc' }, // Sort by recently active
       include: {
         _count: {
           select: { images: true },
@@ -33,6 +37,12 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const cookieStore = await cookies();
+  const session = cookieStore.get('session')?.value;
+  if (!session || !(await verifySession(session))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     const { id: projectId } = await params;
     const body = await request.json();

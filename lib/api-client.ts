@@ -26,9 +26,10 @@ export async function pollTask<T>(
   // as per current backend implementation. 
   // If the user insists on polling, I would need to implement a task queue on the server.
   // I will add a TODO here.
+  const delay = interval * Math.min(maxAttempts, 1);
   return new Promise((resolve) => {
       setTimeout(() => {
           resolve({} as T); 
-      }, 1000);
+      }, delay);
   });
 }

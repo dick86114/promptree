@@ -6,16 +6,92 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-model Project {
+enum Role {
+  ADMIN
+  MEMBER
+  GUEST
+}
+
+model User {
+  id            String    @id @default(uuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?   // For credentials auth
+  role          Role      @default(MEMBER)
+  points        Int       @default(0) // Points balance
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  accounts      Account[]
+  sessions      Session[]
+  projects      Project[] // User created projects
+  pointLogs     PointLog[]
+}
+
+model Account {
+  id                 String  @id @default(uuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String?  @db.Text
+  access_token       String?  @db.Text
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String?  @db.Text
+  session_state      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model PointLog {
   id          String   @id @default(uuid())
-  title       String
+  userId      String
+  amount      Int      // Positive for gain, negative for spend
   description String
   createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+}
+
+model Project {
+  id          String     @id @default(uuid())
+  title       String
+  description String
+  visibility  Visibility @default(PRIVATE)
+  userId      String?    // Owner (optional for migration compatibility)
+  user        User?      @relation(fields: [userId], references: [id])
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
   versions    Version[]
 }
 
@@ -31,6 +107,7 @@ model Version {
   config    Json     // 存储 JSON 配置
   note      String?
   createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
   images    Image[]
 }
 
@@ -42,16 +119,20 @@ model Image {
   width     Int?
   height    Int?
   sizeKB    Float?   // File size in KB
+  duration  Int?     // Generation duration in ms
   createdAt DateTime @default(now())
 }
 
 model AIConfig {
   id        String  @id @default(uuid())
-  provider  String
+  name      String? // 服务商名称 (用于自定义服务商)
+  provider  String  // 标识符 (如 "openai", "custom")
   baseUrl   String
   apiKey    String
   models    Json    // 存储 JSON 模型列表
   isDefault Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 }
 
 model SystemSetting {

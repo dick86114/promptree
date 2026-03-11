@@ -4,6 +4,8 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Header } from "@/components/header";
 import { Toaster } from "@/components/ui/sonner";
+import { cookies } from "next/headers";
+import { AuthProvider } from "@/components/auth-provider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -37,15 +39,19 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const cookieStore = await cookies();
+  const isLoggedIn = !!cookieStore.get("session");
+
   return (
     <html lang="zh-CN" suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
+        suppressHydrationWarning
       >
         <ThemeProvider
           attribute="class"
@@ -54,11 +60,13 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <div className="min-h-screen flex flex-col">
-            <Header />
-            <main className="flex-1 flex flex-col">
-              {children}
-            </main>
-            <Toaster />
+            <AuthProvider isLoggedIn={isLoggedIn}>
+              <Header isLoggedIn={isLoggedIn} />
+              <main className="flex-1 flex flex-col">
+                {children}
+              </main>
+              <Toaster />
+            </AuthProvider>
           </div>
         </ThemeProvider>
       </body>

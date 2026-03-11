@@ -1,5 +1,6 @@
 "use client"
 
+import type React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
@@ -7,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { LayoutDashboard, Settings, FolderKanban } from "lucide-react"
 import { ThemeToggle } from "@/components/theme-toggle"
 
-interface SidebarProps extends React.HTMLAttributes<HTMLDivElement> {}
+type SidebarProps = React.HTMLAttributes<HTMLDivElement>
 
 export function AppSidebar({ className }: SidebarProps) {
   const pathname = usePathname()

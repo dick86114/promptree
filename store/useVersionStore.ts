@@ -1,7 +1,6 @@
 
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
-import dayjs from 'dayjs';
 
 export interface VersionNode {
   id: string;
@@ -10,21 +9,37 @@ export interface VersionNode {
   promptPreview: string;
   modelProvider: string;
   modelName: string;
-  config: any;
+  config: Record<string, unknown>;
   createdAt: string;
+  updatedAt?: string;
   children: VersionNode[];
   isExpanded?: boolean;
   imageCount?: number;
+  images?: ImageThumbnail[];
+}
+
+export interface ImageThumbnail {
+  id: string;
+  url: string;
+  width: number;
+  height: number;
+  sizeKB?: number;
+  createdAt: string;
 }
 
 interface VersionState {
   versions: VersionNode[];
+  overviewVersions: VersionNode[];
+  isOverviewMode: boolean;
   selectedVersionId: string | null;
   isLoading: boolean;
   error: string | null;
+  providerMap: Record<string, string>;
   
   // Actions
-  fetchVersions: (projectId: string) => Promise<void>;
+  fetchVersions: (projectId: string) => Promise<string | null>; // Return latest version ID
+  fetchOverviewData: (projectId: string) => Promise<void>;
+  toggleOverviewMode: (isOverview?: boolean) => void;
   selectVersion: (versionId: string | null) => void;
   addVersion: (version: VersionNode) => void;
   deleteVersion: (versionId: string) => Promise<void>;
@@ -32,12 +47,61 @@ interface VersionState {
   expandToNode: (versionId: string) => void;
   getVersionById: (versionId: string) => VersionNode | null;
   getVersionLabel: (versionId: string) => string;
+  addGeneratedImages: (versionId: string, images: ImageThumbnail[]) => void;
 }
 
-const transformVersion = (apiVersion: any): VersionNode => {
-  const config = typeof apiVersion.config === 'string' 
-    ? JSON.parse(apiVersion.config) 
-    : apiVersion.config || {};
+interface ApiVersion {
+  id: string;
+  parentId: string | null;
+  prompt: string;
+  config: unknown;
+  createdAt: string;
+  updatedAt?: string;
+  _count?: { images?: number };
+  images?: ImageThumbnail[];
+}
+
+import { PROVIDERS } from '@/components/settings-sidebar';
+
+const transformVersion = (apiVersion: ApiVersion, providerMap: Record<string, string> = {}): VersionNode => {
+  let config: Record<string, unknown> = {};
+  if (typeof apiVersion.config === 'string') {
+    try {
+      const parsed = JSON.parse(apiVersion.config);
+      if (parsed && typeof parsed === 'object') {
+        config = parsed as Record<string, unknown>;
+      }
+    } catch {
+      config = {};
+    }
+  } else if (apiVersion.config && typeof apiVersion.config === 'object') {
+    config = apiVersion.config as Record<string, unknown>;
+  }
+  
+  let providerName = typeof config.provider === 'string' ? config.provider : 'Unknown';
+  if (providerName === 'custom') {
+      // First try to use the name stored directly in config
+      if (typeof config.name === 'string' && config.name) {
+          providerName = config.name;
+      } 
+      // If not, try to look up by configId in providerMap
+      else if (typeof config.configId === 'string' && providerMap[config.configId]) {
+          providerName = providerMap[config.configId];
+      }
+  } else {
+      // Try to find if this provider ID exists in our custom configs map first (for custom providers)
+      // This handles the case where provider field stores the custom provider ID (e.g. from configId)
+      if (providerMap[providerName]) {
+          providerName = providerMap[providerName];
+      } else if (typeof config.configId === 'string' && providerMap[config.configId]) {
+          // Fallback: check configId even if provider is not 'custom'
+          providerName = providerMap[config.configId];
+      } else {
+          // Map standard providers to their display names
+          const p = PROVIDERS.find(p => p.id === providerName);
+          if (p) providerName = p.name;
+      }
+  }
     
   return {
     id: apiVersion.id,
@@ -45,28 +109,28 @@ const transformVersion = (apiVersion: any): VersionNode => {
     prompt: apiVersion.prompt,
     // Use full prompt for preview, CSS will truncate it
     promptPreview: apiVersion.prompt,
-    modelProvider: config.provider || 'Unknown',
-    modelName: config.model || 'Default',
+    modelProvider: providerName,
+    modelName: typeof config.model === 'string' ? config.model : 'Default',
     config: config,
     createdAt: apiVersion.createdAt,
+    updatedAt: apiVersion.updatedAt,
     children: [], // Initial empty children
     isExpanded: true,
     imageCount: apiVersion._count?.images || 0,
+    images: apiVersion.images || [],
   };
 };
 
-const buildTree = (flatList: any[]) => {
+const buildTree = (flatList: ApiVersion[], providerMap: Record<string, string> = {}) => {
   const map: Record<string, VersionNode> = {};
   const roots: VersionNode[] = [];
 
   // First pass: create nodes
   flatList.forEach(item => {
-    map[item.id] = transformVersion(item);
+    map[item.id] = transformVersion(item, providerMap);
   });
 
   // Second pass: link children
-  // Need to handle sorting. Backend returns desc by createdAt.
-  // We want to keep that order or specific tree order.
   flatList.forEach(item => {
     const node = map[item.id];
     if (item.parentId && map[item.parentId]) {
@@ -84,23 +148,88 @@ export const useVersionStore = create<VersionState>()(
   devtools(
     (set, get) => ({
       versions: [],
+      overviewVersions: [],
+      isOverviewMode: false,
       selectedVersionId: null,
       isLoading: false,
       error: null,
+      providerMap: {},
 
       fetchVersions: async (projectId: string) => {
         set({ isLoading: true, error: null });
         try {
-          const res = await fetch(`/api/projects/${projectId}/versions`);
-          if (!res.ok) throw new Error('Failed to fetch versions');
-          const data = await res.json();
+          // Fetch versions and configs in parallel
+          const [versionsRes, configsRes] = await Promise.all([
+              fetch(`/api/projects/${projectId}/versions`, {
+                cache: 'no-store',
+                headers: { 'Pragma': 'no-cache', 'Cache-Control': 'no-cache' }
+              }),
+              fetch('/api/configs', {
+                cache: 'no-store'
+              })
+          ]);
+
+          if (!versionsRes.ok) throw new Error('Failed to fetch versions');
+          const data = await versionsRes.json();
+          
+          const providerMap: Record<string, string> = {};
+          if (configsRes.ok) {
+              const configs = await configsRes.json();
+              if (Array.isArray(configs)) {
+                  configs.forEach((c: unknown) => {
+                      if (!c || typeof c !== 'object') return;
+                      const id = 'id' in c ? (c as { id?: unknown }).id : undefined;
+                      const name = 'name' in c ? (c as { name?: unknown }).name : undefined;
+                      if (typeof id === 'string' && typeof name === 'string' && id && name) providerMap[id] = name;
+                  });
+              }
+          }
+          set({ providerMap });
           
           // Build tree from flat list
-          const tree = Array.isArray(data) ? buildTree(data) : [];
+          const tree = Array.isArray(data) ? buildTree(data, providerMap) : [];
           set({ versions: tree, isLoading: false });
-        } catch (error: any) {
-          set({ error: error.message, isLoading: false });
+          
+          // Return the ID of the first item (which is the latest due to backend sorting)
+          return Array.isArray(data) && data.length > 0 ? data[0].id : null;
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : 'Failed to fetch versions';
+          set({ error: message, isLoading: false });
+          return null;
         }
+      },
+
+      fetchOverviewData: async (projectId: string) => {
+        set({ isLoading: true, error: null });
+        try {
+          // Use existing providerMap if available, or fetch again?
+          // Usually fetchVersions is called first, so providerMap is populated.
+          // But overview might be refreshed independently.
+          // For simplicity, reuse get().providerMap
+          
+          const res = await fetch(`/api/projects/${projectId}/overview`, {
+            cache: 'no-store',
+            headers: {
+              'Pragma': 'no-cache',
+              'Cache-Control': 'no-cache'
+            }
+          });
+          if (!res.ok) throw new Error('Failed to fetch overview data');
+          const data = await res.json();
+          
+          // Build tree from flat list (reuse logic)
+          const tree = Array.isArray(data) ? buildTree(data, get().providerMap) : [];
+          set({ overviewVersions: tree, isLoading: false });
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : 'Failed to fetch overview data';
+          set({ error: message, isLoading: false });
+        }
+      },
+
+      toggleOverviewMode: (isOverview?: boolean) => {
+        set((state) => ({ 
+            isOverviewMode: isOverview !== undefined ? isOverview : !state.isOverviewMode 
+        }));
       },
 
       selectVersion: (versionId: string | null) => {
@@ -139,24 +268,51 @@ export const useVersionStore = create<VersionState>()(
       },
 
       deleteVersion: async (versionId: string) => {
+        const state = get();
+        // Helper to find parent ID in current tree
+        const findParentId = (nodes: VersionNode[], targetId: string): string | null => {
+            for (const node of nodes) {
+                if (node.children.some(child => child.id === targetId)) {
+                    return node.id;
+                }
+                const found = findParentId(node.children, targetId);
+                if (found) return found;
+            }
+            return null;
+        };
+
+        const parentId = findParentId(state.versions, versionId);
+
         // Optimistic update
-        set((state) => {
+        set((prevState) => {
             const deleteNode = (nodes: VersionNode[]): VersionNode[] => {
                 return nodes.filter(n => n.id !== versionId).map(n => ({
                     ...n,
                     children: deleteNode(n.children)
                 }));
             };
-            return { versions: deleteNode(state.versions) };
+            const newVersions = deleteNode(prevState.versions);
+            
+            // Determine next selection
+            let nextSelectedId: string | null = null;
+            if (parentId) {
+                nextSelectedId = parentId;
+            } else if (newVersions.length > 0) {
+                nextSelectedId = newVersions[0].id;
+            }
+
+            return { 
+                versions: newVersions,
+                selectedVersionId: nextSelectedId
+            };
         });
 
         try {
              const res = await fetch(`/api/versions/${versionId}`, { method: 'DELETE' });
              if (!res.ok) throw new Error('Delete failed');
-        } catch (error: any) {
-            // Revert or show error
+        } catch (error: unknown) {
             console.error(error);
-            // Ideally we should reload versions here to revert optimistic update
+            // Ideally revert here, but for now we log error
         }
       },
 
@@ -218,6 +374,32 @@ export const useVersionStore = create<VersionState>()(
            };
            
            return findLabel(get().versions, versionId) || 'unknown';
+      },
+
+      addGeneratedImages: (versionId: string, images: ImageThumbnail[]) => {
+        set((state) => {
+            const updateNode = (nodes: VersionNode[]): VersionNode[] => {
+                return nodes.map(n => {
+                    if (n.id === versionId) {
+                        return { 
+                            ...n, 
+                            imageCount: (n.imageCount || 0) + images.length,
+                            images: [...images, ...(n.images || [])]
+                        };
+                    }
+                    if (n.children.length > 0) {
+                        return { ...n, children: updateNode(n.children) };
+                    }
+                    return n;
+                });
+            };
+            
+            // Update both trees
+            return { 
+                versions: updateNode(state.versions),
+                overviewVersions: updateNode(state.overviewVersions)
+            };
+        });
       }
     }),
     { name: 'VersionStore' }

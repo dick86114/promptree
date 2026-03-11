@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { Lock, Loader2, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,8 +33,9 @@ export default function LoginPage() {
 
       router.push("/");
       router.refresh();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "登录失败";
+      setError(message);
     } finally {
       setIsLoading(false);
     }
@@ -45,10 +47,12 @@ export default function LoginPage() {
         {/* Logo Section */}
         <div className="mb-8 flex flex-col items-center gap-4">
             <div className="w-48 h-auto">
-                <img 
-                    alt="Promptree Logo" 
-                    className="w-full h-full object-contain" 
+                <Image
+                    alt="Promptree Logo"
+                    className="w-full h-full object-contain"
                     src="/logo.png"
+                    width={192}
+                    height={96}
                 />
             </div>
         </div>

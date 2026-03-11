@@ -34,10 +34,11 @@ export async function POST(request: NextRequest) {
     await setAdminPassword(newPassword);
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Change password error:", error);
+    const message = error instanceof Error ? error.message : "修改密码失败";
     return NextResponse.json(
-      { error: error.message || "修改密码失败" },
+      { error: message },
       { status: 500 }
     );
   }

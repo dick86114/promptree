@@ -57,8 +57,8 @@ next-env.d.ts
 *.pid
 
 # user specified exclusions
-docs/ui
-docs/stitch
+doc
+docs
 
 # ide
 .idea

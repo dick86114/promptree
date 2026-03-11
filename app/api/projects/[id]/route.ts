@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { Prisma } from '@prisma/client';
 import fs from 'fs/promises';
 import path from 'path';
+import { verifySession } from '@/lib/session';
+import { cookies } from 'next/headers';
 
 export async function GET(
   request: Request,
@@ -34,6 +37,12 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const cookieStore = await cookies();
+  const session = cookieStore.get('session')?.value;
+  if (!session || !(await verifySession(session))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     const { id } = await params;
     const body = await request.json();
@@ -48,11 +57,9 @@ export async function PATCH(
     });
 
     return NextResponse.json(project);
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Failed to update project:', error);
-    // Prisma specific error for record not found
-    // @ts-ignore
-    if (error.code === 'P2025') {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
       return NextResponse.json(
         { error: 'Project not found' },
         { status: 404 }
@@ -69,6 +76,12 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const cookieStore = await cookies();
+  const session = cookieStore.get('session')?.value;
+  if (!session || !(await verifySession(session))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     const { id } = await params;
 
@@ -122,10 +135,9 @@ export async function DELETE(
     });
 
     return NextResponse.json({ success: true });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Failed to delete project:', error);
-    // @ts-ignore
-    if (error.code === 'P2025') {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
         return NextResponse.json(
           { error: 'Project not found' },
           { status: 404 }

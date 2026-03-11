@@ -1,11 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { ThemeToggle } from "@/components/theme-toggle"
-import { Menu, Settings, Moon, Sun, Laptop } from "lucide-react"
+import { Menu, Settings, Moon, Sun, Laptop, User, LogOut, LogIn } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,12 +16,79 @@ import {
   DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu"
 import { useTheme } from "next-themes"
+import { toast } from "sonner"
 
-export function Header() {
+interface HeaderProps {
+  isLoggedIn?: boolean;
+}
+
+function UserMenuContent({
+  isLoggedIn,
+  onLogout,
+  setTheme,
+}: {
+  isLoggedIn: boolean;
+  onLogout: () => void;
+  setTheme: (theme: string) => void;
+}) {
+  return (
+    <>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <Sun className="mr-2 h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
+          <Moon className="absolute mr-2 h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+          <span className="ml-2">主题切换</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <DropdownMenuItem onClick={() => setTheme("light")}>
+            <Sun className="mr-2 h-4 w-4" />
+            <span>浅色模式</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setTheme("dark")}>
+            <Moon className="mr-2 h-4 w-4" />
+            <span>深色模式</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setTheme("system")}>
+            <Laptop className="mr-2 h-4 w-4" />
+            <span>跟随系统</span>
+          </DropdownMenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSeparator />
+      {isLoggedIn ? (
+        <DropdownMenuItem onClick={onLogout} className="text-red-600 focus:text-red-600 cursor-pointer">
+          <LogOut className="mr-2 h-4 w-4" />
+          <span>退出登录</span>
+        </DropdownMenuItem>
+      ) : (
+        <DropdownMenuItem asChild>
+          <Link href="/login" className="w-full cursor-pointer flex items-center">
+            <LogIn className="mr-2 h-4 w-4" />
+            <span>登录</span>
+          </Link>
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+}
+
+export function Header({ isLoggedIn = false }: HeaderProps) {
   const pathname = usePathname()
+  const router = useRouter()
   const { setTheme } = useTheme()
 
   if (pathname === "/login") return null;
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.refresh();
+      toast.success("已退出登录");
+    } catch (error) {
+      console.error("Logout failed:", error);
+      toast.error("退出登录失败");
+    }
+  };
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 md:px-10 py-3 shadow-sm transition-colors duration-300">
@@ -61,7 +127,16 @@ export function Header() {
           
           {/* Desktop Actions */}
           <div className="hidden md:flex items-center gap-4">
-            <ThemeToggle />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="rounded-full">
+                  <User className="h-5 w-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <UserMenuContent isLoggedIn={isLoggedIn} onLogout={handleLogout} setTheme={setTheme} />
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
           {/* Mobile Actions */}
@@ -85,27 +160,7 @@ export function Header() {
                           </Link>
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
-                      <DropdownMenuSub>
-                          <DropdownMenuSubTrigger>
-                              <Sun className="mr-2 h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-                              <Moon className="absolute mr-2 h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-                              <span className="ml-2">主题切换</span>
-                          </DropdownMenuSubTrigger>
-                          <DropdownMenuSubContent>
-                              <DropdownMenuItem onClick={() => setTheme("light")}>
-                                  <Sun className="mr-2 h-4 w-4" />
-                                  浅色模式
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => setTheme("dark")}>
-                                  <Moon className="mr-2 h-4 w-4" />
-                                  深色模式
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => setTheme("system")}>
-                                  <Laptop className="mr-2 h-4 w-4" />
-                                  跟随系统
-                              </DropdownMenuItem>
-                          </DropdownMenuSubContent>
-                      </DropdownMenuSub>
+                      <UserMenuContent isLoggedIn={isLoggedIn} onLogout={handleLogout} setTheme={setTheme} />
                   </DropdownMenuContent>
               </DropdownMenu>
           </div>

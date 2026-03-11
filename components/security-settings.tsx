@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button"
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -64,9 +63,10 @@ export function SecuritySettings() {
 
       form.reset()
       toast.success("密码修改成功")
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(error)
-      toast.error(error.message || "修改密码失败")
+      const message = error instanceof Error ? error.message : "修改密码失败"
+      toast.error(message)
     } finally {
       setIsSubmitting(false)
     }

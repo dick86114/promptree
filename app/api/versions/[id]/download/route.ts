@@ -31,7 +31,7 @@ export async function GET(
     for (const img of version.images) {
       try {
         let buffer: Buffer;
-        let filename = path.basename(img.url);
+        const filename = path.basename(img.url);
 
         if (img.url.startsWith('/uploads/')) {
           // Local file
@@ -54,8 +54,12 @@ export async function GET(
     const safeTitle = version.project.title.replace(/[\\/:*?"<>|]/g, "_");
     
     // Extract model name from config
-    const config = version.config as any;
-    const modelName = config?.model || 'unknown-model';
+    const config = version.config;
+    let modelName = 'unknown-model';
+    if (config && typeof config === 'object' && 'model' in config) {
+      const value = (config as { model?: unknown }).model;
+      if (typeof value === 'string') modelName = value;
+    }
     const safeModelName = modelName.replace(/[\\/:*?"<>|]/g, "_");
     
     // Format date as YYYYMMDDHHmm
@@ -73,13 +77,13 @@ export async function GET(
     // Filename format: Project_NodeName_Model_Date.zip
     const downloadFilename = `${safeTitle}_${label}_${safeModelName}_${dateStr}.zip`;
 
-    return new NextResponse(content, {
+    return new NextResponse(content as unknown as BodyInit, {
       headers: {
         'Content-Type': 'application/zip',
         'Content-Disposition': `attachment; filename="${encodeURIComponent(downloadFilename)}"`,
       },
     });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("Download failed:", error);
     return NextResponse.json({ error: "Download failed" }, { status: 500 });
   }

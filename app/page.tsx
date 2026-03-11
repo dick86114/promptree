@@ -18,6 +18,19 @@ import { CreateProjectCard } from "@/components/create-project-card";
 import { ProjectDialog, ProjectFormValues } from "@/components/project-dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { toast } from "sonner";
+import { useAuth } from "@/components/auth-provider";
+
+interface ProjectsResponse {
+  data: ProjectWithStats[];
+  metadata: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    hasNextPage: boolean;
+    hasPrevPage: boolean;
+  };
+}
 
 const fetcher = (url: string) => fetch(url).then((res) => {
   if (!res.ok) throw new Error("Failed to fetch");
@@ -27,13 +40,14 @@ const fetcher = (url: string) => fetch(url).then((res) => {
 function ProjectsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { isLoggedIn } = useAuth();
   
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState("updatedAt-desc");
   const [searchQuery, setSearchQuery] = useState("");
   
   // Debounce search query if needed, but for now passing directly to API
-  const { data: response, error, isLoading, mutate } = useSWR<{ data: ProjectWithStats[], metadata: any }>(
+  const { data: response, error, isLoading, mutate } = useSWR<ProjectsResponse>(
     `/api/projects?page=${page}&limit=11&sort=${sort}&search=${searchQuery}`, 
     fetcher
   );
@@ -195,7 +209,7 @@ function ProjectsContent() {
           <div className="col-span-full text-center py-20 text-red-500">加载失败，请稍后重试</div>
         ) : (
           <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            <CreateProjectCard onClick={handleCreateClick} />
+            {isLoggedIn && <CreateProjectCard onClick={handleCreateClick} />}
             
             {projects.map((project) => (
               <ProjectCard

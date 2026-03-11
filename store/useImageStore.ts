@@ -9,7 +9,14 @@ export interface Image {
   height: number;
   ratio?: string;
   sizeKB?: number;
+  duration?: number; // ms
   createdAt: string;
+  // Metadata for UI
+  version?: {
+    modelProvider?: string;
+    modelName?: string;
+    config?: unknown;
+  }
 }
 
 interface ImageState {
@@ -43,8 +50,9 @@ export const useImageStore = create<ImageState>()(
           if (!res.ok) throw new Error('Failed to fetch images');
           const data = await res.json();
           set({ images: data, isLoading: false });
-        } catch (error: any) {
-          set({ error: error.message, isLoading: false });
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : 'Failed to fetch images';
+          set({ error: message, isLoading: false });
         }
       },
 
@@ -59,8 +67,7 @@ export const useImageStore = create<ImageState>()(
         try {
             const res = await fetch(`/api/images/${imageId}`, { method: 'DELETE' });
             if (!res.ok) throw new Error('Delete failed');
-        } catch (error: any) {
-            // Revert logic would be needed here for robustness
+        } catch (error: unknown) {
             console.error(error);
         }
       },
